@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kuća u 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1215;--bg2:#1c2329;--panel:#171c21e6;--ink:#eef1f3;--mute:#94a0aa;--acc:#ff6a3d;--line:#2b333a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 90% at 50% 35%,var(--bg2),var(--bg));color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+header{position:fixed;top:0;left:0;right:0;padding:16px 18px;pointer-events:none;display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+h1{margin:0;font-size:clamp(22px,4.2vw,34px);line-height:1.05;font-weight:800}
+header p{margin:6px 0 0;color:var(--mute);font-size:14px}
+.stats{display:flex;gap:18px;text-align:right}
+.stats b{display:block;font-size:20px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stats span{font-size:12px;color:var(--mute)}
+@media(max-width:560px){.stats{display:none}}
+#load{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;transition:opacity .4s}
+#load div{width:min(320px,70vw);text-align:center;color:var(--mute);font-size:14px}
+#bar{height:4px;background:var(--line);border-radius:2px;margin-top:10px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+</style>
+<div id="stage"></div>
+<header>
+  <div><h1>Kuća u 3D</h1><p>Prizemlje i gornji kat, spojeni preko stepenica</p></div>
+  <div class="stats"><div><b>2</b><span>kata</span></div><div><b>~5,3 m</b><span>ukupna visina</span></div><div><b>~2,8 m</b><span>visina kata</span></div></div>
+</header>
+<div id="load"><div><span id="lt">Učitavam model…</span><div id="bar"><i></i></div></div></div>
+
+<style>
+#ctl{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(720px,calc(100% - 20px));background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px;display:grid;gap:8px;backdrop-filter:blur(10px);box-shadow:0 10px 40px #0007}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#0c0f12;border-radius:12px;padding:4px}
+.row{display:flex;gap:6px;align-items:center}
+@media(max-width:420px){.row button{padding:0 10px;font-size:13px}label.sl output{min-width:3.6em}}
+button{font:inherit;font-size:14px;font-weight:700;min-height:44px;padding:0 14px;border-radius:9px;border:0;background:transparent;color:var(--mute);cursor:pointer;transition:background .2s,color .2s}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.row button{border:1px solid var(--line);color:var(--ink)}
+.row button:hover,.seg button:hover{color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label.sl{flex:1 1 130px;display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);padding-left:6px}
+input[type=range]{flex:1;accent-color:var(--acc);height:44px}
+output{min-width:4.4em;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 150px);background:#000a;color:#fff;font-size:13px;padding:8px 14px;border-radius:99px;pointer-events:none;transition:opacity .6s;white-space:nowrap}
+@media(max-width:560px){#hint{white-space:normal;width:calc(100% - 40px);text-align:center}}
+</style>
+<p id="hint">Povuci za okretanje · dva prsta za zum i pomak</p>
+<div id="ctl">
+  <div class="seg" role="group" aria-label="Prikaz">
+    <button data-v="all" aria-pressed="true">Cijela kuća</button>
+    <button data-v="up" aria-pressed="false">Gornji kat</button>
+    <button data-v="down" aria-pressed="false">Prizemlje</button>
+  </div>
+  <div class="row">
+    <label class="sl" for="cut">Strop <input id="cut" type="range" min="0.3" max="5.4" step="0.05" value="5.4"><output id="cv">5,40 m</output></label>
+    <button id="top">Tlocrt</button>
+    <button id="rst">3D pogled</button>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+{
+const MODEL='kuca.gltf';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage=document.getElementById('stage');
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true});
+r.setPixelRatio(Math.min(devicePixelRatio,2));
+r.outputColorSpace=THREE.SRGBColorSpace;
+r.localClippingEnabled=true;
+stage.appendChild(r.domElement);
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(45,1,0.02,200);
+const ctl=new OrbitControls(cam,r.domElement);
+ctl.enableDamping=true;ctl.dampingFactor=0.08;ctl.maxPolarAngle=Math.PI*0.49;ctl.minDistance=1.5;ctl.maxDistance=30;
+ctl.autoRotate=!reduce;ctl.autoRotateSpeed=0.6;
+const plane=new THREE.Plane(new THREE.Vector3(0,-1,0),5.4);
+
+// soft ground shadow + subtle ring grid
+const gc=document.createElement('canvas');gc.width=gc.height=256;
+{const x=gc.getContext('2d');const g=x.createRadialGradient(128,128,10,128,128,128);g.addColorStop(0,'rgba(0,0,0,0.55)');g.addColorStop(0.55,'rgba(0,0,0,0.25)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,256,256)}
+const shadow=new THREE.Mesh(new THREE.PlaneGeometry(14,14),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(gc),transparent:true,depthWrite:false}));
+shadow.rotation.x=-Math.PI/2;shadow.position.y=-0.03;scene.add(shadow);
+const grid=new THREE.PolarGridHelper(7,16,7,64,0x3a4650,0x2a333b);grid.position.y=-0.025;grid.material.transparent=true;grid.material.opacity=0.5;scene.add(grid);
+
+function size(){const w=stage.clientWidth,h=stage.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?60:45;cam.updateProjectionMatrix()}
+const ro=new ResizeObserver(size);ro.observe(stage);size();
+
+// smooth camera moves
+let anim=null;
+function go(p,t,dur=900){
+  if(reduce||!dur){cam.position.copy(p);ctl.target.copy(t);ctl.update();return}
+  anim={p0:cam.position.clone(),t0:ctl.target.clone(),p,t,s:performance.now(),d:dur};
+}
+const views={
+  all:{p:new THREE.Vector3(7.5,7.5,9),t:new THREE.Vector3(0,2.2,0),cut:5.4},
+  up:{p:new THREE.Vector3(5.5,9,7),t:new THREE.Vector3(0,3,0),cut:4.9},
+  down:{p:new THREE.Vector3(5.5,6,7),t:new THREE.Vector3(0,0.6,0),cut:2.3}
+};
+cam.position.set(9,9,11);ctl.target.copy(views.all.t);ctl.update();
+
+let floors={up:[],down:[]};const stairs=[];
+scene.add(new THREE.HemisphereLight(0xfff4e8,0x3a3f45,2.0));{const dl=new THREE.DirectionalLight(0xffffff,1.5);dl.position.set(3,8,4);scene.add(dl)}
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const bar=document.querySelector('#bar i'),lt=document.getElementById('lt'),load=document.getElementById('load');
+loader.load(MODEL,g=>{
+  g.scene.traverse(o=>{if(o.isMesh){
+    if(!o.material.map&&o.geometry.attributes.color){const ca=o.geometry.attributes.color,a=new Float32Array(ca.count*3),c=new THREE.Color();for(let i=0;i<ca.count;i++){c.setRGB(ca.getX(i),ca.getY(i),ca.getZ(i),THREE.SRGBColorSpace);a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b}o.geometry.setAttribute('color',new THREE.BufferAttribute(a,3));o.material=new THREE.MeshBasicMaterial({vertexColors:true,side:/ispuna/i.test(o.name+' '+(o.parent?o.parent.name:''))?THREE.FrontSide:THREE.DoubleSide,clippingPlanes:[plane]});}else{if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals();o.material=o.material.map?new THREE.MeshBasicMaterial({map:o.material.map,side:THREE.FrontSide,clippingPlanes:[plane]}):new THREE.MeshStandardMaterial({color:o.material.color,roughness:0.6,metalness:0,side:THREE.DoubleSide,clippingPlanes:[plane]});}
+    let n=o.name+' '+(o.parent?o.parent.name:'');
+    if(/stepen/i.test(n))stairs.push(o);else floors[/gornji/i.test(n)?'up':'down'].push(o);
+  }});
+  scene.add(g.scene);
+  load.style.opacity=0;setTimeout(()=>load.remove(),500);
+  go(views.all.p,views.all.t,1400);
+},e=>{
+  const mb=(e.loaded/1048576).toFixed(1);
+  if(e.total){bar.style.width=(100*e.loaded/e.total)+'%';lt.textContent=`Učitavam model… ${mb} / ${(e.total/1048576).toFixed(1)} MB`}
+  else lt.textContent=`Učitavam model… ${mb} MB`;
+},err=>{lt.textContent='Model se nije uspio učitati. Osvježi stranicu.';console.error(err)});
+
+const cut=document.getElementById('cut'),cv=document.getElementById('cv');
+function setCut(v){cut.value=v;plane.constant=+v;cv.textContent=(+v).toFixed(2).replace('.',',')+' m'}
+cut.addEventListener('input',()=>setCut(cut.value));
+
+const segBtns=[...document.querySelectorAll('.seg button')];
+function show(v){
+  segBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+  floors.up.forEach(o=>o.visible=v!=='down');
+  setCut(views[v].cut);cur=v;go(views[v].p,views[v].t);
+}
+let cur='all';
+segBtns.forEach(b=>b.addEventListener('click',()=>{ctl.autoRotate=false;show(b.dataset.v)}));
+document.getElementById('top').addEventListener('click',()=>{ctl.autoRotate=false;const t=views[cur].t;go(new THREE.Vector3(t.x,t.y+11,t.z+0.01),t)});
+document.getElementById('rst').addEventListener('click',()=>{ctl.autoRotate=false;go(views[cur].p,views[cur].t)});
+
+const hint=document.getElementById('hint');
+function stopIdle(){ctl.autoRotate=false;anim=null;hint.style.opacity=0}
+r.domElement.addEventListener('pointerdown',stopIdle);
+r.domElement.addEventListener('wheel',stopIdle,{passive:true});
+setTimeout(()=>hint.style.opacity=0,7000);
+
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+r.setAnimationLoop(now=>{
+  if(anim){const k=Math.min(1,(now-anim.s)/anim.d),e=ease(k);
+    cam.position.lerpVectors(anim.p0,anim.p,e);ctl.target.lerpVectors(anim.t0,anim.t,e);if(k>=1)anim=null}
+  ctl.update();r.render(scene,cam);
+});
+}
+</script>
+</body>
+</html>
